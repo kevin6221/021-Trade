@@ -54,7 +54,7 @@ lib/app/
 1. **Clone the repository:**
    ```bash
    git clone https://github.com/your-username/021trade.git
-   cd trade_021
+   cd dev
    ```
 
 2. **Install dependencies:**
