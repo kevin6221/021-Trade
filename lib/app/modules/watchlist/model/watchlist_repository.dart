@@ -17,38 +17,47 @@ class WatchlistRepository {
   final _api = GetIt.I<APIController>();
   final _storage = GetIt.I<StorageManager>();
 
-  static const String _idsKey = 'watchlist_ids';
-  static const String _nameKey = 'watchlist_name';
-  static const String _offlineDataKey = 'offline_stocks_data';
+  static String _idsKey(int index) => 'watchlist_ids_$index';
+  static String _nameKey(int index) => 'watchlist_name_$index';
+  static String _offlineDataKey(int index) => 'offline_stocks_data_$index';
+  static const String _selectedIndexKey = 'selected_watchlist_index';
 
-  Future<List<Stock>> getWatchlist() async {
-    const url = '${APIConstants.baseUrl}${APIConstants.marketsEndpoint}?vs_currency=usd&order=market_cap_desc&per_page=20&page=1&sparkline=false';
+  Future<List<Stock>> getWatchlist({int index = 0}) async {
+    // Each watchlist index fetches a different page to ensure unique stocks
+    final page = index + 1;
+    final url = '${APIConstants.baseUrl}${APIConstants.marketsEndpoint}?vs_currency=usd&order=market_cap_desc&per_page=20&page=$page&sparkline=false';
 
     try {
       final response = await _api.get(url);
       if (response.statusCode == 200) {
         final List<dynamic> data = response.data;
-        await _storage.setString(_offlineDataKey, json.encode(data));
-        return _processWatchlistOrder(data.map((json) => Stock.fromJson(json)).toList());
+        await _storage.setString(_offlineDataKey(index), json.encode(data));
+        final orderedStocks = _processWatchlistOrder(data.map((json) => Stock.fromJson(json)).toList(), index: index);
+        _subscribeToWebSocket(orderedStocks);
+        return orderedStocks;
       }
-      return _loadOfflineData();
+      final offlineStocks = await _loadOfflineData(index: index);
+      _subscribeToWebSocket(offlineStocks);
+      return offlineStocks;
     } catch (e) {
-      return _loadOfflineData();
+      final offlineStocks = await _loadOfflineData(index: index);
+      _subscribeToWebSocket(offlineStocks);
+      return offlineStocks;
     }
   }
 
-  Future<List<Stock>> _loadOfflineData() async {
-    final cachedData = _storage.getString(_offlineDataKey);
+  Future<List<Stock>> _loadOfflineData({int index = 0}) async {
+    final cachedData = _storage.getString(_offlineDataKey(index));
     if (cachedData == null) {
        if (_cachedWatchlist != null) return _cachedWatchlist!;
        throw Exception('No data available offline.');
     }
     final List<dynamic> data = json.decode(cachedData);
-    return _processWatchlistOrder(data.map((json) => Stock.fromJson(json)).toList());
+    return _processWatchlistOrder(data.map((json) => Stock.fromJson(json)).toList(), index: index);
   }
 
-  List<Stock> _processWatchlistOrder(List<Stock> fetchedStocks) {
-    final savedIds = _storage.getStringList(_idsKey);
+  List<Stock> _processWatchlistOrder(List<Stock> fetchedStocks, {int index = 0}) {
+    final savedIds = _storage.getStringList(_idsKey(index));
     if (savedIds == null || savedIds.isEmpty) {
       _cachedWatchlist = fetchedStocks;
       return fetchedStocks;
@@ -67,10 +76,6 @@ class WatchlistRepository {
   }
 
   Stream<List<Stock>> getWatchlistStream() {
-    getWatchlist().then((stocks) {
-      _controller.add(stocks);
-      _subscribeToWebSocket(stocks);
-    });
     return _controller.stream;
   }
 
@@ -115,15 +120,18 @@ class WatchlistRepository {
     }
   }
 
-  Future<void> saveWatchlist(List<Stock> stocks) async {
+  Future<void> saveWatchlist(List<Stock> stocks, {int index = 0}) async {
     _cachedWatchlist = List.from(stocks);
     _controller.add(_cachedWatchlist!);
-    await _storage.setStringList(_idsKey, stocks.map((s) => s.id).toList());
+    await _storage.setStringList(_idsKey(index), stocks.map((s) => s.id).toList());
     _subscribeToWebSocket(_cachedWatchlist!);
   }
 
-  Future<void> saveWatchlistName(String name) async => await _storage.setString(_nameKey, name);
-  Future<String?> getWatchlistName() async => _storage.getString(_nameKey);
+  Future<void> saveWatchlistName(String name, {int index = 0}) async => await _storage.setString(_nameKey(index), name);
+  Future<String?> getWatchlistName({int index = 0}) async => _storage.getString(_nameKey(index));
+
+  Future<void> saveSelectedIndex(int index) async => await _storage.setInt(_selectedIndexKey, index);
+  Future<int?> getSelectedIndex() async => _storage.getInt(_selectedIndexKey);
 
   void dispose() {
     _channel?.sink.close();

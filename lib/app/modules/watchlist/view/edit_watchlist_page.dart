@@ -20,7 +20,7 @@ class _EditWatchlistPageState extends State<EditWatchlistPage> {
     super.initState();
     final state = context.read<WatchlistBloc>().state;
     final name = (state is WatchlistLoaded)
-        ? state.watchlistName
+        ? state.currentWatchlistName
         : 'Watchlist 1';
     final numberPart = name.replaceFirst('Watchlist ', '');
     _nameController = TextEditingController(text: numberPart);
@@ -44,7 +44,7 @@ class _EditWatchlistPageState extends State<EditWatchlistPage> {
         title: BlocBuilder<WatchlistBloc, WatchlistState>(
           builder: (context, state) {
             final name = (state is WatchlistLoaded)
-                ? state.watchlistName
+                ? state.currentWatchlistName
                 : 'Watchlist 1';
             return Text('${context.tr('edit')} $name');
           },

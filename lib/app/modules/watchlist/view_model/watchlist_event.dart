@@ -54,3 +54,12 @@ class FilterWatchlist extends WatchlistEvent {
   @override
   List<Object> get props => [query];
 }
+
+class ChangeWatchlistIndex extends WatchlistEvent {
+  final int index;
+
+  const ChangeWatchlistIndex({required this.index});
+
+  @override
+  List<Object> get props => [index];
+}

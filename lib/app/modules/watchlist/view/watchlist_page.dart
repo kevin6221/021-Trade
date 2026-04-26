@@ -20,6 +20,12 @@ class _WatchlistPageState extends State<WatchlistPage> {
   final TextEditingController _searchController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    context.read<WatchlistBloc>().add(LoadWatchlist());
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -32,7 +38,6 @@ class _WatchlistPageState extends State<WatchlistPage> {
         const MarketIndicesHeader(),
         _buildSearchBar(),
         _buildWatchlistTabs(),
-        const Divider(height: 1, color: AppColors.divider),
         _buildSortBar(),
         const Divider(height: 1, color: AppColors.divider),
         _buildContent(),
@@ -42,20 +47,13 @@ class _WatchlistPageState extends State<WatchlistPage> {
 
   Widget _buildSearchBar() {
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.m),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.m, AppSpacing.m, AppSpacing.m, 8),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.m),
         decoration: BoxDecoration(
-          color: AppColors.cardBackground,
+          color: const Color(0xFFF9F9F9),
           borderRadius: BorderRadius.circular(AppSpacing.borderRadius),
           border: Border.all(color: AppColors.border),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
         ),
         child: TextField(
           controller: _searchController,
@@ -82,24 +80,34 @@ class _WatchlistPageState extends State<WatchlistPage> {
   }
 
   Widget _buildWatchlistTabs() {
-    return Padding(
+    return Container(
+      height: 48,
+      decoration: const BoxDecoration(
+        color: AppColors.background,
+        border: Border(bottom: BorderSide(color: AppColors.divider, width: 1)),
+      ),
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.m),
       child: BlocBuilder<WatchlistBloc, WatchlistState>(
         builder: (context, state) {
-          final name = (state is WatchlistLoaded) ? state.watchlistName : 'Watchlist 1';
-          return Row(
-            children: [
-              _buildTab(name, true),
-              const SizedBox(width: AppSpacing.l),
-              _buildTab('Watchlist 2', false),
-              const SizedBox(width: AppSpacing.l),
-              _buildTab('Watchlist 3', false),
-              const Spacer(),
-            ],
+          final selectedIndex = (state is WatchlistLoaded) ? state.selectedWatchlistIndex : 0;
+          final names = (state is WatchlistLoaded) ? state.watchlistNames : List.generate(3, (i) => 'Watchlist ${i + 1}');
+          
+          return ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: names.length,
+            separatorBuilder: (context, index) => const SizedBox(width: AppSpacing.l),
+            itemBuilder: (context, index) {
+              return _buildTab(names[index], selectedIndex == index, () => _onTabTap(index));
+            },
           );
         },
       ),
     );
+  }
+
+  void _onTabTap(int index) {
+    context.read<WatchlistBloc>().add(ChangeWatchlistIndex(index: index));
+    _searchController.clear();
   }
 
   Widget _buildSortBar() {
@@ -191,32 +199,37 @@ class _WatchlistPageState extends State<WatchlistPage> {
     );
   }
 
-  Widget _buildTab(String label, bool isSelected) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-            color: isSelected ? AppColors.primary : AppColors.textSecondary,
+  Widget _buildTab(String label, bool isSelected, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+              color: isSelected ? AppColors.primary : AppColors.textSecondary,
+              letterSpacing: 0.2,
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
-        if (isSelected)
-          Container(
-            height: 3,
-            width: 85,
+          const SizedBox(height: 6),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeInOut,
+            height: 2,
+            width: isSelected ? 40 : 0,
             decoration: BoxDecoration(
               color: AppColors.primary,
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(1),
             ),
-          )
-        else
-          const SizedBox(height: 3),
-      ],
+          ),
+        ],
+      ),
     );
   }
 }

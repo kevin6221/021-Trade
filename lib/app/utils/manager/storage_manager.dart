@@ -31,6 +31,14 @@ class StorageManager {
     return _prefs.getBool(key);
   }
 
+  Future<bool> setInt(String key, int value) async {
+    return await _prefs.setInt(key, value);
+  }
+
+  int? getInt(String key) {
+    return _prefs.getInt(key);
+  }
+
   Future<bool> remove(String key) async {
     return await _prefs.remove(key);
   }

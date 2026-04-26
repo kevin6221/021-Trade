@@ -18,6 +18,7 @@ class WatchlistBloc extends Bloc<WatchlistEvent, WatchlistState> {
     on<UpdateWatchlistName>(_onUpdateWatchlistName);
     on<UpdateWatchlistData>(_onUpdateWatchlistData);
     on<FilterWatchlist>(_onFilterWatchlist);
+    on<ChangeWatchlistIndex>(_onChangeWatchlistIndex);
 
     _watchlistSubscription = repository.getWatchlistStream().listen((stocks) {
       add(UpdateWatchlistData(stocks: stocks));
@@ -27,6 +28,32 @@ class WatchlistBloc extends Bloc<WatchlistEvent, WatchlistState> {
   void _onFilterWatchlist(FilterWatchlist event, Emitter<WatchlistState> emit) {
     if (state is WatchlistLoaded) {
       emit((state as WatchlistLoaded).copyWith(searchQuery: event.query));
+    }
+  }
+
+  Future<void> _onChangeWatchlistIndex(
+    ChangeWatchlistIndex event,
+    Emitter<WatchlistState> emit,
+  ) async {
+    if (state is WatchlistLoaded) {
+      final currentState = state as WatchlistLoaded;
+      if (currentState.selectedWatchlistIndex == event.index) return;
+      
+      emit(WatchlistLoading());
+      
+      try {
+        final stocks = await repository.getWatchlist(index: event.index);
+        // Names are already in state, so we just switch index
+        
+        emit(currentState.copyWith(
+          stocks: stocks,
+          selectedWatchlistIndex: event.index,
+          searchQuery: '',
+        ));
+        await repository.saveSelectedIndex(event.index);
+      } catch (e) {
+        emit(WatchlistError(message: e.toString()));
+      }
     }
   }
 
@@ -41,25 +68,37 @@ class WatchlistBloc extends Bloc<WatchlistEvent, WatchlistState> {
     LoadWatchlist event,
     Emitter<WatchlistState> emit,
   ) async {
+    final savedIndex = await repository.getSelectedIndex();
+    final int index = (state is WatchlistLoaded) 
+        ? (state as WatchlistLoaded).selectedWatchlistIndex 
+        : (savedIndex ?? 0);
+
     if (state is! WatchlistLoaded) {
       emit(WatchlistLoading());
     }
     try {
-      final stocks = await repository.getWatchlist();
-      final savedName = await repository.getWatchlistName();
+      final stocks = await repository.getWatchlist(index: index);
+      
+      // Load all names
+      final List<String> names = [];
+      for (int i = 0; i < 3; i++) {
+        final savedName = await repository.getWatchlistName(index: i);
+        names.add(savedName ?? 'Watchlist ${i + 1}');
+      }
 
       if (state is WatchlistLoaded) {
         emit(
           (state as WatchlistLoaded).copyWith(
             stocks: stocks,
-            watchlistName: savedName,
+            watchlistNames: names,
           ),
         );
       } else {
         emit(
           WatchlistLoaded(
             stocks: stocks,
-            watchlistName: savedName ?? 'Watchlist 1',
+            watchlistNames: names,
+            selectedWatchlistIndex: index,
           ),
         );
       }
@@ -77,11 +116,18 @@ class WatchlistBloc extends Bloc<WatchlistEvent, WatchlistState> {
     if (state is WatchlistLoaded) {
       emit((state as WatchlistLoaded).copyWith(stocks: event.stocks));
     } else {
-      final savedName = await repository.getWatchlistName();
+      // Fetch names and saved index from repository
+      final savedIndex = await repository.getSelectedIndex();
+      final List<String> names = [];
+      for (int i = 0; i < 3; i++) {
+        final savedName = await repository.getWatchlistName(index: i);
+        names.add(savedName ?? 'Watchlist ${i + 1}');
+      }
       emit(
         WatchlistLoaded(
           stocks: event.stocks,
-          watchlistName: savedName ?? 'Watchlist 1',
+          watchlistNames: names,
+          selectedWatchlistIndex: savedIndex ?? 0,
         ),
       );
     }
@@ -102,7 +148,7 @@ class WatchlistBloc extends Bloc<WatchlistEvent, WatchlistState> {
       stocks.insert(newIndex, movedItem);
 
       emit(currentState.copyWith(stocks: stocks));
-      await repository.saveWatchlist(stocks);
+      await repository.saveWatchlist(stocks, index: currentState.selectedWatchlistIndex);
     }
   }
 
@@ -112,18 +158,21 @@ class WatchlistBloc extends Bloc<WatchlistEvent, WatchlistState> {
       final stocks = List<Stock>.from(currentState.stocks)
         ..removeWhere((stock) => stock.id == event.stockId);
       emit(currentState.copyWith(stocks: stocks));
-      repository.saveWatchlist(stocks);
+      repository.saveWatchlist(stocks, index: currentState.selectedWatchlistIndex);
     }
   }
 
-  void _onUpdateWatchlistName(
+  Future<void> _onUpdateWatchlistName(
     UpdateWatchlistName event,
     Emitter<WatchlistState> emit,
-  ) {
+  ) async {
     if (state is WatchlistLoaded) {
       final currentState = state as WatchlistLoaded;
-      emit(currentState.copyWith(watchlistName: event.newName));
-      repository.saveWatchlistName(event.newName);
+      final names = List<String>.from(currentState.watchlistNames);
+      names[currentState.selectedWatchlistIndex] = event.newName;
+      
+      emit(currentState.copyWith(watchlistNames: names));
+      await repository.saveWatchlistName(event.newName, index: currentState.selectedWatchlistIndex);
     }
   }
 }

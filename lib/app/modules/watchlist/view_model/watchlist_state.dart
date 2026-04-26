@@ -13,27 +13,33 @@ class WatchlistLoading extends WatchlistState {}
 
 class WatchlistLoaded extends WatchlistState {
   final List<Stock> stocks;
-  final String watchlistName;
+  final List<String> watchlistNames;
   final String searchQuery;
+  final int selectedWatchlistIndex;
 
   const WatchlistLoaded({
     required this.stocks,
-    this.watchlistName = 'Watchlist 1',
+    required this.watchlistNames,
     this.searchQuery = '',
+    this.selectedWatchlistIndex = 0,
   });
+
+  String get currentWatchlistName => watchlistNames[selectedWatchlistIndex];
   
   @override
-  List<Object> get props => [stocks, watchlistName, searchQuery];
+  List<Object> get props => [stocks, watchlistNames, searchQuery, selectedWatchlistIndex];
 
   WatchlistLoaded copyWith({
     List<Stock>? stocks,
-    String? watchlistName,
+    List<String>? watchlistNames,
     String? searchQuery,
+    int? selectedWatchlistIndex,
   }) {
     return WatchlistLoaded(
       stocks: stocks ?? this.stocks,
-      watchlistName: watchlistName ?? this.watchlistName,
+      watchlistNames: watchlistNames ?? this.watchlistNames,
       searchQuery: searchQuery ?? this.searchQuery,
+      selectedWatchlistIndex: selectedWatchlistIndex ?? this.selectedWatchlistIndex,
     );
   }
 }
